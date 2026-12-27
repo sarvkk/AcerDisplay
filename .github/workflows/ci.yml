@@ -8,5 +8,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash -n install.sh
+      - run: bash tests/install.sh
       - run: rustup update stable --no-self-update
       - run: cargo +stable test --locked --all-targets
