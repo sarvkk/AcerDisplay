@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Display Widget installer for Ubuntu (GNOME, X11 or Wayland).
 #
-# - builds the release binary (or reuses target/release/display-widget)
+# - builds the release binary with Cargo’s incremental dependency checks
 # - grants your user access to /dev/i2c-* (required for DDC/CI)
 # - installs the app to ~/.local/bin with a desktop entry
 #
@@ -20,24 +20,34 @@ fi
 
 cd "$(dirname "$0")"
 
-BIN="target/release/display-widget"
-
-if [[ ! -x "$BIN" ]]; then
-    echo "==> Building release binary (first build takes a few minutes)…"
-    if command -v cargo >/dev/null 2>&1; then
-        cargo build --release
-    else
-        "$HOME/.cargo/bin/cargo" build --release
-    fi
+TARGET_DIR="${CARGO_TARGET_DIR:-target}"
+BIN="$TARGET_DIR/release/display-widget"
+if ! command -v cargo >/dev/null 2>&1; then
+    export PATH="$HOME/.cargo/bin:$PATH"
 fi
+if ! command -v cargo >/dev/null 2>&1; then
+    echo "Install the stable Rust toolchain from https://rustup.rs/ and retry." >&2
+    exit 1
+fi
+echo "==> Building release binary (first build takes a few minutes)…"
+cargo build --locked --release --target-dir "$TARGET_DIR"
 
 echo "==> Installing binary to $HOME/.local/bin"
 mkdir -p "$HOME/.local/bin"
-cp -f "$BIN" "$HOME/.local/bin/display-widget"
+install -m 755 "$BIN" "$HOME/.local/bin/display-widget"
 
 echo "==> Installing desktop entry + icon"
 mkdir -p "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/scalable/apps"
-cp -f packaging/display-widget.desktop "$HOME/.local/share/applications/"
+# GNOME may start with a PATH that omits ~/.local/bin.
+{
+    while IFS= read -r line; do
+        if [[ "$line" == Exec=* ]]; then
+            printf 'Exec="%s/.local/bin/display-widget"\n' "${HOME//%/%%}"
+        else
+            printf '%s\n' "$line"
+        fi
+    done < packaging/display-widget.desktop
+} > "$HOME/.local/share/applications/display-widget.desktop"
 cp -f packaging/display-widget.svg "$HOME/.local/share/icons/hicolor/scalable/apps/"
 update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 
@@ -54,8 +64,7 @@ sudo tee /etc/udev/rules.d/71-display-widget-i2c.rules >/dev/null <<'RULE'
 KERNEL=="i2c-[0-9]*", GROUP="i2c", MODE="0660"
 RULE
 sudo udevadm control --reload-rules
-sudo udevadm trigger
-sudo udevadm trigger --name-match="i2c-*" 2>/dev/null || true
+sudo udevadm trigger --subsystem-match=i2c-dev
 
 echo
 echo "==> Done."

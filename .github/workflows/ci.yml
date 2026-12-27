@@ -1,0 +1,13 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash -n install.sh
+      - run: bash tests/install.sh
+      - run: rustup update stable --no-self-update
+      - run: cargo +stable test --locked --all-targets

@@ -43,7 +43,7 @@ Keyboard: `1`, `2`, and `3` switch tabs.
 ## Requirements
 
 - Ubuntu with GNOME on X11 or Wayland
-- Rust 1.85 or newer (the crate uses edition 2024)
+- Current stable Rust and Cargo from [rustup](https://rustup.rs/), plus Ubuntu packages `build-essential` and `pkg-config`
 - A monitor with DDC/CI support. Most desktop monitors have it; internal laptop panels usually don't
 
 ## Build and install
@@ -51,11 +51,10 @@ Keyboard: `1`, `2`, and `3` switch tabs.
 ```sh
 git clone https://github.com/sarvkk/AcerDisplay.git
 cd AcerDisplay
-cargo build --release
 ./install.sh
 ```
 
-`install.sh` installs the binary to `~/.local/bin` and a desktop entry to `~/.local/share/applications`. It requests sudo only for device permissions: it adds you to the `i2c` group and installs a udev rule at `/etc/udev/rules.d/71-display-widget-i2c.rules` that gives the group read/write access to `/dev/i2c-*`. Run it as your normal user. If you invoke it with sudo, it switches back to the invoking user before installing. Log out and back in if DDC access still fails.
+`install.sh` builds the current checkout using Cargo.lock and installs the binary to `~/.local/bin` and a desktop entry to `~/.local/share/applications`. It requests sudo only for device permissions: it adds you to the `i2c` group and installs a udev rule at `/etc/udev/rules.d/71-display-widget-i2c.rules` that gives the group read/write access to `/dev/i2c-*`. Run it as your normal user. If you invoke it with sudo, it switches back to the invoking user before installing. Log out and back in if DDC access still fails.
 
 Run it without installing:
 
@@ -106,3 +105,9 @@ MIT. See [LICENSE](LICENSE).
 ---
 
 Maintained by [sarvkk](https://github.com/sarvkk). Bug reports and patches are welcome through [issues](https://github.com/sarvkk/AcerDisplay/issues).
+
+## Development
+
+Run `cargo test --locked --all-targets` to check the app and examples without monitor access. Run `bash -n install.sh` after editing the installer.
+
+For bug reports, include your Ubuntu and GNOME versions, session type (Wayland or X11), monitor model and steps to reproduce. Remove serial numbers and other identifying details before sharing probe output or profile files.
