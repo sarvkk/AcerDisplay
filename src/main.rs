@@ -32,7 +32,39 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "Display Widget",
         options,
-        Box::new(move |_cc| Ok(Box::new(ui::App::with_tab(tab)))),
+        Box::new(move |cc| {
+            cc.egui_ctx.all_styles_mut(|style| {
+                style.spacing.item_spacing = egui::vec2(9.0, 7.0);
+                style.spacing.button_padding = egui::vec2(10.0, 5.0);
+                style.spacing.interact_size.y = 26.0;
+                style
+                    .text_styles
+                    .insert(egui::TextStyle::Body, egui::FontId::proportional(14.0));
+                let v = &mut style.visuals;
+                let accent = if v.dark_mode {
+                    egui::Color32::from_rgb(104, 213, 201)
+                } else {
+                    egui::Color32::from_rgb(0, 102, 100)
+                };
+                if v.dark_mode {
+                    v.panel_fill = egui::Color32::from_rgb(19, 24, 31);
+                    v.faint_bg_color = egui::Color32::from_rgb(29, 36, 46);
+                    v.widgets.noninteractive.fg_stroke.color = egui::Color32::from_gray(224);
+                    v.widgets.inactive.fg_stroke.color = egui::Color32::from_gray(232);
+                    v.widgets.inactive.weak_bg_fill = egui::Color32::from_rgb(44, 55, 68);
+                }
+                v.selection.stroke = egui::Stroke::new(1.5, accent);
+                v.selection.bg_fill = if v.dark_mode {
+                    egui::Color32::from_rgb(23, 103, 99)
+                } else {
+                    egui::Color32::from_rgb(184, 232, 226)
+                };
+                v.widgets.inactive.corner_radius = 7.into();
+                v.widgets.hovered.corner_radius = 7.into();
+                v.widgets.active.corner_radius = 7.into();
+            });
+            Ok(Box::new(ui::App::with_tab(tab)))
+        }),
     )
 }
 
