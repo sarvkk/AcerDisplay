@@ -2,7 +2,7 @@
 
 Monitor control for Ubuntu GNOME, written in Rust with egui. It covers the same ground as Acer Display Widget and Omarchy's displays plugin, but runs on a stock Ubuntu session. One binary, no daemon, and no ddcutil dependency.
 
-![Image, Layout, and Profiles tabs](packaging/display-widget.svg)
+![Image controls with a simulated monitor](docs/image.png)
 
 ## Why this exists
 
