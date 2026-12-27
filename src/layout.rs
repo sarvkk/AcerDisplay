@@ -373,10 +373,14 @@ pub fn show(ui: &mut egui::Ui, tab: &mut LayoutTab, refresh_clicked: &mut bool) 
     let st = match state_res {
         Ok(st) => st.clone(),
         Err(e) => {
-            ui.colored_label(
-                Color32::RED,
-                format!("Failed to read GNOME display config: {e}"),
-            );
+            ui.heading("Display layout unavailable");
+            ui.label("Open Display Widget from your GNOME desktop session, then try again.");
+            if ui.button("Try again").clicked() {
+                *refresh_clicked = true;
+            }
+            ui.collapsing("Connection details", |ui| {
+                ui.label(e);
+            });
             return;
         }
     };

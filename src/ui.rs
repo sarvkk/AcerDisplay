@@ -207,126 +207,157 @@ impl eframe::App for App {
             self.spawn_gnome();
         }
 
-        // Top bar with tabs.
         egui::TopBottomPanel::top("top_bar").show(ctx, |ui| {
-            ui.add_space(4.0);
+            ui.add_space(9.0);
             ui.horizontal(|ui| {
-                ui.heading("🖥 Display Widget");
-                ui.separator();
-                ui.selectable_value(&mut self.tab, Tab::Image, "Image (DDC)");
-                ui.selectable_value(&mut self.tab, Tab::Layout, "Layout (GNOME)");
-                ui.selectable_value(&mut self.tab, Tab::Profiles, "Profiles");
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new("Display Widget").heading().strong());
+                ui.add_space(20.0);
+                for (tab, name, hint) in [
+                    (Tab::Image, "Image", "1 · Picture and audio"),
+                    (Tab::Layout, "Layout", "2 · Arrange displays"),
+                    (Tab::Profiles, "Profiles", "3 · Saved settings"),
+                ] {
+                    if ui
+                        .add(
+                            egui::Button::new(egui::RichText::new(name).strong())
+                                .min_size(egui::vec2(96.0, 32.0))
+                                .selected(self.tab == tab),
+                        )
+                        .on_hover_text(hint)
+                        .clicked()
+                    {
+                        self.tab = tab;
+                    }
+                }
             });
-            ui.add_space(4.0);
+            ui.add_space(9.0);
         });
 
-        // Sidebar with the monitor list.
-        egui::SidePanel::left("monitors_panel")
-            .default_width(250.0)
-            .resizable(true)
-            .show(ctx, |ui| {
-                ui.heading("Monitors");
-                ui.add_space(4.0);
-                match &mut self.monitors {
-                    None => {
-                        ui.spinner();
-                        ui.label("Detecting monitors…");
-                    }
-                    Some(mons) if mons.is_empty() => {
-                        ui.label("No DDC-capable monitors found.");
-                        if let Some(err) = &self.perm_error {
-                            ui.add_space(6.0);
-                            permission_help(ui, err);
-                        }
-                    }
-                    Some(mons) => {
-                        let state = self.layout.state.as_ref().and_then(|r| r.as_ref().ok());
-                        for (i, m) in mons.iter().enumerate() {
-                            let name = gnome_monitor_for(state, &m.id)
-                                .filter(|gm| gm.is_builtin)
-                                .map(|gm| gm.display_name.clone())
-                                .unwrap_or_else(|| m.id.model.clone());
-                            let label =
-                                format!("{}\n{} · serial {}", name, m.id.manufacturer, m.id.serial);
+        // Only image adjustments target the selected monitor.
+        if self.tab == Tab::Image {
+            egui::SidePanel::left("monitors_panel")
+                .default_width(220.0)
+                .width_range(180.0..=265.0)
+                .show(ctx, |ui| {
+                    ui.add_space(14.0);
+                    ui.horizontal(|ui| {
+                        ui.strong("Displays");
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui
-                                .add(
-                                    egui::Button::new(egui::RichText::new(&label).small())
-                                        .selected(self.sel == i)
-                                        .min_size(egui::vec2(ui.available_width(), 0.0)),
-                                )
+                                .add_enabled(self.monitors.is_some(), egui::Button::new("Rescan"))
                                 .clicked()
                             {
-                                self.sel = i;
+                                spawn_ddc_enum(self.tx.clone());
+                                self.monitors = None;
+                                self.sel = 0;
+                                self.spawn_gnome();
                             }
-                        }
-                        ui.add_space(6.0);
-                        if ui.button("↻ Rescan").clicked() {
-                            spawn_ddc_enum(self.tx.clone());
-                            self.monitors = None;
-                            self.spawn_gnome();
-                        }
-                    }
-                }
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-                    ui.separator();
-                    ui.label(
-                        egui::RichText::new("DDC/CI + mutter DisplayConfig")
-                            .small()
-                            .weak(),
-                    );
+                        });
+                    });
+                    ui.add_space(10.0);
+                    egui::ScrollArea::vertical()
+                        .id_salt("devices")
+                        .show(ui, |ui| match &mut self.monitors {
+                            None => {
+                                ui.spinner();
+                                ui.label("Detecting monitors…");
+                            }
+                            Some(mons) if mons.is_empty() => {
+                                ui.label("No DDC-capable monitors found.");
+                                if let Some(err) = &self.perm_error {
+                                    ui.add_space(6.0);
+                                    permission_help(ui, err);
+                                }
+                            }
+                            Some(mons) => {
+                                let state =
+                                    self.layout.state.as_ref().and_then(|r| r.as_ref().ok());
+                                for (i, m) in mons.iter().enumerate() {
+                                    let name = gnome_monitor_for(state, &m.id)
+                                        .filter(|gm| gm.is_builtin)
+                                        .map(|gm| gm.display_name.clone())
+                                        .unwrap_or_else(|| m.id.model.clone());
+                                    let label = format!(
+                                        "{}\n{} · serial {}",
+                                        name, m.id.manufacturer, m.id.serial
+                                    );
+                                    if ui
+                                        .add(
+                                            egui::Button::new(
+                                                egui::RichText::new(&label).size(14.0),
+                                            )
+                                            .selected(self.sel == i)
+                                            .min_size(egui::vec2(ui.available_width(), 56.0)),
+                                        )
+                                        .clicked()
+                                    {
+                                        self.sel = i;
+                                    }
+                                }
+                            }
+                        });
                 });
-            });
-
-        // Main content.
-        egui::CentralPanel::default().show(ctx, |ui| match self.tab {
-            Tab::Image => {
-                let Some(mons) = &mut self.monitors else {
-                    ui.spinner();
-                    return;
-                };
-                if mons.is_empty() {
-                    ui.heading("Image settings");
-                    ui.label(
-                        "Connect a monitor that supports DDC/CI (most external monitors do), \
-                             then click Rescan.",
-                    );
-                    return;
-                }
-                let sel = self.sel.min(mons.len() - 1);
-                let state = self.layout.state.as_ref().and_then(|r| r.as_ref().ok());
-                let gm = gnome_monitor_for(state, &mons[sel].id);
-                let is_builtin = gm.is_some_and(|gm| gm.is_builtin);
-                let title = match gm {
-                    Some(gm) if gm.is_builtin => gm.display_name.clone(),
-                    _ => mons[sel].id.model.clone(),
-                };
-                let dragging = show_image(ui, &mut mons[sel], is_builtin, &title, &self.tx);
-                mons[sel].dragging = dragging;
-            }
-            Tab::Layout => {
-                let mut manual_refresh = false;
-                layout::show(ui, &mut self.layout, &mut manual_refresh);
-                if manual_refresh {
-                    self.layout.dirty = false;
-                    self.spawn_gnome();
-                }
-            }
-            Tab::Profiles => self.show_profiles(ui),
-        });
+        }
 
         // Status toast.
         if let Some((msg, t)) = &self.status {
             if Instant::now() - *t < Duration::from_secs(4) {
+                ctx.request_repaint_after(Duration::from_secs(4).saturating_sub(t.elapsed()));
                 egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
-                    ui.label(
-                        egui::RichText::new(format!("✓ {msg}"))
-                            .color(Color32::from_rgb(140, 220, 140)),
-                    );
+                    ui.label(egui::RichText::new(msg).strong());
                 });
             } else {
                 self.status = None;
             }
         }
+
+        egui::CentralPanel::default().show(ctx, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt(("content", self.tab as u8))
+                .show(ui, |ui| {
+                    egui::Frame::NONE.inner_margin(14).show(ui, |ui| {
+                        ui.set_min_width(ui.available_width());
+                        match self.tab {
+                            Tab::Image => {
+                                let Some(mons) = &mut self.monitors else {
+                                    ui.spinner();
+                                    return;
+                                };
+                                if mons.is_empty() {
+                                    ui.heading("Image settings");
+                                    ui.label(
+                        "Connect a monitor that supports DDC/CI (most external monitors do), \
+                             then click Rescan.",
+                    );
+                                    return;
+                                }
+                                let sel = self.sel.min(mons.len() - 1);
+                                let state =
+                                    self.layout.state.as_ref().and_then(|r| r.as_ref().ok());
+                                let gm = gnome_monitor_for(state, &mons[sel].id);
+                                let is_builtin = gm.is_some_and(|gm| gm.is_builtin);
+                                let title = match gm {
+                                    Some(gm) if gm.is_builtin => gm.display_name.clone(),
+                                    _ => mons[sel].id.model.clone(),
+                                };
+                                let dragging =
+                                    show_image(ui, &mut mons[sel], is_builtin, &title, &self.tx);
+                                mons[sel].dragging = dragging;
+                            }
+                            Tab::Layout => {
+                                let mut manual_refresh = false;
+                                layout::show(ui, &mut self.layout, &mut manual_refresh);
+                                if manual_refresh {
+                                    self.layout.dirty = false;
+                                    self.spawn_gnome();
+                                }
+                            }
+                            Tab::Profiles => self.show_profiles(ui),
+                        }
+                    });
+                });
+        });
 
         // Keep repainting while anything is in flight.
         let busy = self.monitors.as_ref().is_some_and(|ms| {
@@ -674,11 +705,19 @@ impl App {
                     .hint_text("e.g. Work"),
             );
             let name = if self.profiles.new_name.trim().is_empty() {
-                format!("Profile {}", self.profiles.store.profiles.len() + 1)
+                (1..)
+                    .map(|n| format!("Profile {n}"))
+                    .find(|name| self.profiles.store.named(name).is_none())
+                    .unwrap()
             } else {
                 self.profiles.new_name.trim().to_string()
             };
-            if ui.button("💾 Save current").clicked() {
+            let action = if self.profiles.store.named(&name).is_some() {
+                format!("Replace “{name}”")
+            } else {
+                "Save profile".to_owned()
+            };
+            if ui.button(action).clicked() {
                 let profile = self.capture_profile(&name);
                 self.profiles.store.upsert(profile);
                 if let Err(e) = self.profiles.store.save() {
@@ -694,7 +733,7 @@ impl App {
         ui.separator();
 
         if self.profiles.store.profiles.is_empty() {
-            ui.label("No profiles yet.");
+            ui.label("Save your current settings to switch back to them later.");
             return;
         }
 
@@ -904,7 +943,7 @@ fn show_image(
     title: &str,
     tx: &Sender<JobResult>,
 ) -> Option<u8> {
-    ui.heading(title);
+    ui.label(egui::RichText::new(title).size(24.0).strong());
     ui.label(
         egui::RichText::new(format!(
             "{} · serial {} · i2c id {}",
@@ -991,25 +1030,45 @@ fn show_image(
 
     let mut dragging: Option<u8> = None;
 
-    // Curated rows.
-    slider_row(ui, mon, ddc::BRIGHTNESS, "Brightness", &mut dragging);
-    slider_row(ui, mon, ddc::CONTRAST, "Contrast", &mut dragging);
+    let card = egui::Frame::group(ui.style())
+        .inner_margin(14)
+        .corner_radius(12)
+        .fill(ui.visuals().faint_bg_color);
+    card.show(ui, |ui| {
+        ui.set_min_width(ui.available_width());
+        ui.strong("Picture");
+        ui.separator();
+        // Curated rows.
+        slider_row(ui, mon, ddc::BRIGHTNESS, "Brightness", &mut dragging);
+        slider_row(ui, mon, ddc::CONTRAST, "Contrast", &mut dragging);
 
-    let color_entries = entries_for(mon, ddc::COLOR_PRESET, ddc::color_name);
-    combo_row(ui, mon, ddc::COLOR_PRESET, "Color preset", &color_entries);
+        let color_entries = entries_for(mon, ddc::COLOR_PRESET, ddc::color_name);
+        combo_row(ui, mon, ddc::COLOR_PRESET, "Color preset", &color_entries);
+    });
+    ui.add_space(10.0);
+    card.show(ui, |ui| {
+        ui.set_min_width(ui.available_width());
+        ui.strong("Source and sound");
+        ui.separator();
+        let input_entries = entries_for(mon, ddc::INPUT_SOURCE, ddc::input_name);
+        combo_row(ui, mon, ddc::INPUT_SOURCE, "Input source", &input_entries);
 
-    let input_entries = entries_for(mon, ddc::INPUT_SOURCE, ddc::input_name);
-    combo_row(ui, mon, ddc::INPUT_SOURCE, "Input source", &input_entries);
-
-    slider_row(ui, mon, ddc::AUDIO_VOLUME, "Audio volume", &mut dragging);
-
+        slider_row(ui, mon, ddc::AUDIO_VOLUME, "Audio volume", &mut dragging);
+    });
     // Power.
     if row_supported(mon, ddc::POWER_MODE) {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.add_sized([110.0, 18.0], egui::Label::new("Power mode"));
             let set = |ui: &mut egui::Ui, mon: &mut MonUi, val: u16, label: &str, tip: &str| {
-                let b = ui.small_button(label).on_hover_text(tip);
+                let b = ui
+                    .selectable_label(
+                        mon.values
+                            .get(&ddc::POWER_MODE)
+                            .is_some_and(|(current, _)| *current == val),
+                        label,
+                    )
+                    .on_hover_text(tip);
                 if b.clicked() {
                     mon.worker.set(ddc::POWER_MODE, val);
                     mon.edits.insert(ddc::POWER_MODE, val as f64);
@@ -1250,8 +1309,18 @@ fn slider_row(
     let mut commit: Option<(u8, f64, bool)> = None; // code, value, immediate
     ui.horizontal(|ui| {
         ui.add_sized([110.0, 18.0], egui::Label::new(label));
-        let resp = ui.add(egui::Slider::new(v, 0.0..=max).show_value(false));
-        ui.monospace(format!("{:>4.0} / {}", v, max));
+        ui.spacing_mut().slider_width = (ui.available_width() - 104.0).clamp(90.0, 440.0);
+        let resp = ui.add(
+            egui::Slider::new(v, 0.0..=max)
+                .integer()
+                .trailing_fill(true)
+                .show_value(false),
+        );
+        ui.monospace(if max == 100.0 {
+            format!("{v:>3.0}%")
+        } else {
+            format!("{v:.0} / {max}")
+        });
         if resp.changed() {
             commit = Some((code, *v, resp.drag_stopped()));
         }
